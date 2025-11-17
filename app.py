@@ -3,29 +3,19 @@ import cv2
 import numpy as np
 import joblib
 import os
-import base64 # Untuk memproses data webcam
+import base64
 import time
-
-# --- Salin FUNGSI ekstrak_fitur_warna DARI 'train.py' ---
-# Pastikan fungsi ini IDENTIK dengan yang di train.py
 def ekstrak_fitur_warna(gambar_input, is_file=True):
-    """
-    Fungsi ini membaca gambar, mencoba melakukan segmentasi untuk menemukan apel,
-    dan mengekstrak nilai rata-rata H, S, V dari apel tersebut.
-    Mengembalikan None jika tidak ada objek apel yang terdeteksi secara meyakinkan.
-    Sekarang dengan validasi tambahan untuk memastikan hanya apel yang terdeteksi.
-    """
+    """Ekstraksi fitur warna HSV + RGB dari gambar apel"""
     gambar = None
     if is_file:
         if not os.path.exists(gambar_input):
-            print(f"Error: File tidak ditemukan di {gambar_input}")
-            return None, "File not found" # Mengembalikan string error
+            return None, "File not found"
         gambar = cv2.imread(gambar_input)
     else:
-        gambar = gambar_input # Asumsi ini adalah gambar yg sudah dibaca cv2
+        gambar = gambar_input
 
     if gambar is None:
-        print(f"Gagal memproses gambar.")
         return None, "Failed to load image"
 
     hsv = cv2.cvtColor(gambar, cv2.COLOR_BGR2HSV)
@@ -93,21 +83,46 @@ def ekstrak_fitur_warna(gambar_input, is_file=True):
     # Ekstrak fitur HSV dari area kontur terbesar
     mean_hsv = cv2.mean(hsv, mask=final_mask)
     
-    # VALIDASI WARNA: Validasi yang lebih fleksibel - hanya tolak jika benar-benar tidak masuk akal
+    # TAMBAHAN: Ekstrak fitur RGB dari area yang sama
+    mean_bgr = cv2.mean(gambar, mask=final_mask)  # OpenCV uses BGR
+    
+    # VALIDASI WARNA: Validasi yang lebih ketat untuk apel
     h_value = mean_hsv[0]
     s_value = mean_hsv[1]
     v_value = mean_hsv[2]
     
     # Validasi Saturation dan Value: harus cukup tinggi (tidak terlalu pucat/gelap)
-    # Longgarkan threshold untuk menerima lebih banyak variasi apel
     if s_value < 20 or v_value < 30:
         print(f"Warna terlalu pucat/gelap (S: {s_value:.1f}, V: {v_value:.1f})")
         return None, "Bukan Buah Apel - Warna objek terlalu pucat atau gelap"
     
-    # Mengembalikan fitur dan pesan sukses
-    # Catatan: Validasi warna HSV yang ketat dihapus karena bisa menolak apel yang valid
-    # Biarkan model ML yang menentukan apakah ini apel atau bukan berdasarkan fitur HSV
-    return [mean_hsv[0], mean_hsv[1], mean_hsv[2]], "Success"
+    # VALIDASI HUE LEBIH FLEKSIBEL UNTUK APEL
+    # Apel punya banyak variasi warna: merah, kuning, hijau, orange
+    # Hanya tolak warna yang jelas bukan apel (cyan, blue, purple gelap)
+    is_valid_apple_hue = not (h_value >= 90 and h_value <= 150)  # Tolak cyan-blue-purple
+    
+    if not is_valid_apple_hue:
+        print(f"Hue tidak sesuai apel (H: {h_value:.1f}) - Warna biru/ungu")
+        return None, "Bukan Buah Apel - Warna tidak sesuai dengan warna apel"
+    
+    # Validasi saturation: apel harus punya warna yang cukup jenuh
+    # Turunkan threshold untuk menerima lebih banyak variasi apel
+    if s_value < 30:  # Turunkan dari 40 ke 30
+        print(f"Saturation terlalu rendah untuk apel (S: {s_value:.1f})")
+        return None, "Bukan Buah Apel - Warna kurang jenuh untuk apel"
+    
+    # GABUNGKAN FITUR HSV + RGB (6 fitur total)
+    # BGR -> RGB: [B, G, R] -> [R, G, B]
+    fitur_gabungan = [
+        mean_hsv[0],  # H (Hue)
+        mean_hsv[1],  # S (Saturation)
+        mean_hsv[2],  # V (Value)
+        mean_bgr[2],  # R (Red) - BGR index 2
+        mean_bgr[1],  # G (Green) - BGR index 1
+        mean_bgr[0]   # B (Blue) - BGR index 0
+    ]
+    
+    return fitur_gabungan, "Success"
 
 
 # --- Inisialisasi Flask ---
@@ -169,11 +184,13 @@ def predict_upload():
         fitur_2d = np.array(fitur).reshape(1, -1)
         
         # Validasi prediksi: cek apakah model yakin dengan prediksinya
+        confidence = None
         try:
             # Coba gunakan predict_proba jika tersedia untuk validasi confidence
             if hasattr(model, 'predict_proba'):
                 proba = model.predict_proba(fitur_2d)[0]
                 max_confidence = np.max(proba)
+                confidence = max_confidence
                 # Jika confidence terlalu rendah (< 0.3), mungkin bukan apel
                 # Threshold diturunkan karena model sudah dilatih dengan data apel
                 if max_confidence < 0.3:
@@ -181,6 +198,7 @@ def predict_upload():
                         'success': True, 
                         'prediction': 'Bukan Buah Apel', 
                         'message': 'Tingkat keyakinan deteksi terlalu rendah',
+                        'confidence': max_confidence,
                         'original_image': f'/static/uploads/{filename}'
                     })
             
@@ -200,6 +218,7 @@ def predict_upload():
             'success': True, 
             'prediction': pred_teks,
             'message': 'Success',
+            'confidence': confidence,
             'original_image': f'/static/uploads/{filename}'
         })
 
@@ -235,18 +254,21 @@ def predict_webcam():
     fitur_2d = np.array(fitur).reshape(1, -1)
     
     # Validasi prediksi: cek apakah model yakin dengan prediksinya
+    confidence = None
     try:
         # Coba gunakan predict_proba jika tersedia untuk validasi confidence
         if hasattr(model, 'predict_proba'):
             proba = model.predict_proba(fitur_2d)[0]
             max_confidence = np.max(proba)
+            confidence = max_confidence
             # Jika confidence terlalu rendah (< 0.3), mungkin bukan apel
             # Threshold diturunkan karena model sudah dilatih dengan data apel
             if max_confidence < 0.3:
                 return jsonify({
                     'success': True, 
                     'prediction': 'Bukan Buah Apel', 
-                    'message': 'Tingkat keyakinan deteksi terlalu rendah'
+                    'message': 'Tingkat keyakinan deteksi terlalu rendah',
+                    'confidence': max_confidence
                 })
         
         pred_numeric = model.predict(fitur_2d)[0]
@@ -263,7 +285,8 @@ def predict_webcam():
     return jsonify({
         'success': True, 
         'prediction': pred_teks, 
-        'message': 'Success'
+        'message': 'Success',
+        'confidence': confidence
     })
 
 # Rute untuk menyajikan gambar yang di-upload

@@ -180,6 +180,30 @@ header h1 {
     padding: 10px;
 }
 
+.detail-message {
+    font-size: 0.95rem;
+    color: #5f6368;
+    margin-top: 12px;
+    padding: 8px 16px;
+    background-color: #fff3e0;
+    border-left: 4px solid #ff9800;
+    border-radius: 4px;
+    text-align: left;
+    max-width: 90%;
+    display: none;
+}
+
+.confidence-info {
+    font-size: 1.1rem;
+    color: #34a853;
+    font-weight: 600;
+    margin-top: 16px;
+    padding: 10px 20px;
+    background-color: #e8f5e9;
+    border-radius: 6px;
+    display: none;
+}
+
 /* Buttons */
 .btn-primary, .btn-secondary {
     padding: 12px 24px;

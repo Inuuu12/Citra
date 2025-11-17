@@ -59,6 +59,8 @@
                 <div class="image-box result-text-box">
                     <h3>Prediksi</h3>
                     <div id="predictionResult" class="prediction-text"></div>
+                    <div id="detailMessage" class="detail-message"></div>
+                    <div id="confidenceInfo" class="confidence-info"></div>
                 </div>
             </div>
             <div class="action-buttons">
@@ -86,6 +88,8 @@
         const captureBtn = document.getElementById('captureBtn');
         const originalBox = document.getElementById('originalBox');
         const predictionResult = document.getElementById('predictionResult');
+        const detailMessage = document.getElementById('detailMessage');
+        const confidenceInfo = document.getElementById('confidenceInfo');
 
         let currentStream;
 
@@ -94,20 +98,38 @@
         btnModeWebcam.addEventListener('click', () => switchMode('webcam'));
 
         function switchMode(mode) {
+            // Update tab aktif
             if (mode === 'upload') {
                 uploadMode.classList.add('active');
                 webcamMode.classList.remove('active');
                 btnModeUpload.classList.add('active');
                 btnModeWebcam.classList.remove('active');
-                stopWebcam(); // Matikan webcam jika pindah
-                processAnother(); // Reset tampilan
+                
+                // Stop webcam jika sedang aktif
+                stopWebcam();
+                
+                // Tampilkan upload box, sembunyikan webcam controls
+                uploadBox.style.display = 'block';
+                startWebcamBtn.style.display = 'none';
+                captureBtn.style.display = 'none';
+                video.style.display = 'none';
             } else {
                 uploadMode.classList.remove('active');
                 webcamMode.classList.add('active');
                 btnModeUpload.classList.remove('active');
                 btnModeWebcam.classList.add('active');
-                processAnother(); // Reset tampilan
+                
+                // Tampilkan tombol mulai kamera, sembunyikan upload box
+                uploadBox.style.display = 'none';
+                startWebcamBtn.style.display = 'block';
+                captureBtn.style.display = 'none';
+                video.style.display = 'none';
             }
+            
+            // Reset hasil dan error
+            resultsSection.style.display = 'none';
+            errorMessage.style.display = 'none';
+            loading.style.display = 'none';
         }
 
         // --- Logika Drag & Drop ---
@@ -154,6 +176,23 @@
                 if (data.success) {
                     document.getElementById('originalImage').src = data.original_image;
                     predictionResult.textContent = data.prediction;
+                    
+                    // Tampilkan pesan detail
+                    if (data.message && data.message !== 'Success') {
+                        detailMessage.textContent = '📋 ' + data.message;
+                        detailMessage.style.display = 'block';
+                    } else {
+                        detailMessage.style.display = 'none';
+                    }
+                    
+                    // Tampilkan confidence score jika ada
+                    if (data.confidence) {
+                        confidenceInfo.textContent = `🎯 Tingkat Keyakinan: ${(data.confidence * 100).toFixed(1)}%`;
+                        confidenceInfo.style.display = 'block';
+                    } else {
+                        confidenceInfo.style.display = 'none';
+                    }
+                    
                     // Beri warna berbeda jika bukan apel
                     if (data.prediction === 'Bukan Buah Apel' || data.prediction === 'Bukan Apel') {
                         predictionResult.style.color = '#d93025'; // Warna merah
@@ -164,11 +203,14 @@
                         predictionResult.style.fontSize = '1.2em';
                         predictionResult.style.fontWeight = 'normal';
                     }
+                    
+                    // Sembunyikan upload box dan tampilkan hasil
+                    uploadBox.style.display = 'none';
                     originalBox.style.display = 'block'; 
                     resultsSection.style.display = 'block';
                 } else {
                     showError(data.error || 'Terjadi kesalahan saat memproses gambar');
-                    uploadMode.style.display = 'block'; // Tampilkan lagi upload box
+                    uploadBox.style.display = 'block'; // Tampilkan kembali upload box
                 }
             })
             .catch(error => {
@@ -220,6 +262,23 @@
                 hideLoading();
                 if (data.success) {
                     predictionResult.textContent = data.prediction;
+                    
+                    // Tampilkan pesan detail
+                    if (data.message && data.message !== 'Success') {
+                        detailMessage.textContent = '📋 ' + data.message;
+                        detailMessage.style.display = 'block';
+                    } else {
+                        detailMessage.style.display = 'none';
+                    }
+                    
+                    // Tampilkan confidence score jika ada
+                    if (data.confidence) {
+                        confidenceInfo.textContent = `🎯 Tingkat Keyakinan: ${(data.confidence * 100).toFixed(1)}%`;
+                        confidenceInfo.style.display = 'block';
+                    } else {
+                        confidenceInfo.style.display = 'none';
+                    }
+                    
                     // Beri warna berbeda jika bukan apel
                     if (data.prediction === 'Bukan Buah Apel' || data.prediction === 'Bukan Apel') {
                         predictionResult.style.color = '#d93025'; // Warna merah
@@ -230,10 +289,18 @@
                         predictionResult.style.fontSize = '1.2em';
                         predictionResult.style.fontWeight = 'normal';
                     }
+                    
+                    // Sembunyikan webcam controls dan tampilkan hasil
+                    video.style.display = 'none';
+                    startWebcamBtn.style.display = 'none';
+                    captureBtn.style.display = 'none';
                     originalBox.style.display = 'block'; 
                     resultsSection.style.display = 'block';
                 } else {
                     showError(data.error || 'Terjadi kesalahan saat prediksi webcam');
+                    // Tampilkan kembali webcam controls
+                    video.style.display = 'block';
+                    captureBtn.style.display = 'block';
                 }
             })
             .catch(error => {
@@ -257,8 +324,11 @@
             loading.style.display = 'block';
             resultsSection.style.display = 'none';
             errorMessage.style.display = 'none';
-            uploadBox.style.display = 'none'; // Sembunyikan upload box
-            webcamMode.style.display = 'none'; // Sembunyikan webcam box
+            // Sembunyikan konten mode, tapi biarkan container mode tetap terlihat
+            uploadBox.style.display = 'none';
+            video.style.display = 'none';
+            startWebcamBtn.style.display = 'none';
+            captureBtn.style.display = 'none';
         }
 
         function hideLoading() {
@@ -267,19 +337,35 @@
 
         function processAnother() {
             resultsSection.style.display = 'none';
-            // Kembalikan ke mode yang sedang aktif
-            if (btnModeUpload.classList.contains('active')) {
-                uploadMode.style.display = 'block';
-                uploadBox.style.display = 'block';
-            } else {
-                webcamMode.style.display = 'block';
-            }
+            errorMessage.style.display = 'none';
+            
+            // Reset form dan hasil
             fileInput.value = '';
             document.getElementById('originalImage').src = '';
             predictionResult.textContent = '';
-            predictionResult.style.color = '#1a73e8'; // Kembalikan warna default
-            predictionResult.style.fontSize = '1.2em'; // Kembalikan ukuran font default
-            predictionResult.style.fontWeight = 'normal'; // Kembalikan font weight default
+            detailMessage.textContent = '';
+            confidenceInfo.textContent = '';
+            detailMessage.style.display = 'none';
+            confidenceInfo.style.display = 'none';
+            predictionResult.style.color = '#1a73e8';
+            predictionResult.style.fontSize = '1.2em';
+            predictionResult.style.fontWeight = 'normal';
+            
+            // Tampilkan konten sesuai mode aktif
+            if (btnModeUpload.classList.contains('active')) {
+                // Mode Upload: tampilkan upload box
+                uploadBox.style.display = 'block';
+                // Pastikan webcam mati
+                video.style.display = 'none';
+                startWebcamBtn.style.display = 'none';
+                captureBtn.style.display = 'none';
+            } else {
+                // Mode Webcam: tampilkan tombol mulai kamera
+                uploadBox.style.display = 'none';
+                startWebcamBtn.style.display = 'block';
+                video.style.display = 'none';
+                captureBtn.style.display = 'none';
+            }
         }
 
         function showError(message) {

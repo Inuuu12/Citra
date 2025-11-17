@@ -3,26 +3,20 @@ import numpy as np
 import os
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.model_selection import train_test_split
-import joblib # Library untuk menyimpan model
+import joblib
 import time
 
 def ekstrak_fitur_warna(gambar_input, is_file=True):
-    """
-    Fungsi ini membaca gambar, mencoba melakukan segmentasi untuk menemukan apel,
-    dan mengekstrak nilai rata-rata H, S, V dari apel tersebut.
-    Mengembalikan None jika tidak ada objek apel yang terdeteksi secara meyakinkan.
-    """
+    """Ekstraksi fitur warna HSV + RGB dari gambar apel"""
     gambar = None
     if is_file:
         if not os.path.exists(gambar_input):
-            print(f"Error: File tidak ditemukan di {gambar_input}")
-            return None, "File not found" # Mengembalikan string error
+            return None, "File not found"
         gambar = cv2.imread(gambar_input)
     else:
-        gambar = gambar_input # Asumsi ini adalah gambar yg sudah dibaca cv2
+        gambar = gambar_input
 
     if gambar is None:
-        print(f"Gagal memproses gambar.")
         return None, "Failed to load image"
 
     hsv = cv2.cvtColor(gambar, cv2.COLOR_BGR2HSV)
@@ -67,8 +61,45 @@ def ekstrak_fitur_warna(gambar_input, is_file=True):
     # Ekstrak fitur HSV dari area kontur terbesar
     mean_hsv = cv2.mean(hsv, mask=final_mask)
     
-    # Mengembalikan fitur dan pesan sukses
-    return [mean_hsv[0], mean_hsv[1], mean_hsv[2]], "Success"
+    # TAMBAHAN: Ekstrak fitur RGB dari area yang sama
+    mean_bgr = cv2.mean(gambar, mask=final_mask)  # OpenCV uses BGR
+    
+    # VALIDASI WARNA: Sama seperti di app.py untuk konsistensi
+    h_value = mean_hsv[0]
+    s_value = mean_hsv[1]
+    v_value = mean_hsv[2]
+    
+    # Validasi Saturation dan Value
+    if s_value < 20 or v_value < 30:
+        print(f"Warna terlalu pucat/gelap (S: {s_value:.1f}, V: {v_value:.1f})")
+        return None, "Warna terlalu pucat/gelap"
+    
+    # VALIDASI HUE LEBIH FLEKSIBEL UNTUK APEL
+    # Apel punya banyak variasi warna: merah, kuning, hijau, orange
+    # Hanya tolak warna yang jelas bukan apel (cyan, blue, purple gelap)
+    is_valid_apple_hue = not (h_value >= 90 and h_value <= 150)  # Tolak cyan-blue-purple
+    
+    if not is_valid_apple_hue:
+        print(f"Hue tidak sesuai apel (H: {h_value:.1f}) - Warna biru/ungu")
+        return None, "Warna tidak sesuai apel"
+    
+    # Validasi saturation: apel harus punya warna yang cukup jenuh
+    if s_value < 30:  # Turunkan dari 40 ke 30 untuk apel yang lebih pucat
+        print(f"Saturation terlalu rendah (S: {s_value:.1f})")
+        return None, "Saturation terlalu rendah"
+    
+    # GABUNGKAN FITUR HSV + RGB (6 fitur total)
+    # BGR -> RGB: [B, G, R] -> [R, G, B]
+    fitur_gabungan = [
+        mean_hsv[0],  # H (Hue)
+        mean_hsv[1],  # S (Saturation)
+        mean_hsv[2],  # V (Value)
+        mean_bgr[2],  # R (Red) - BGR index 2
+        mean_bgr[1],  # G (Green) - BGR index 1
+        mean_bgr[0]   # B (Blue) - BGR index 0
+    ]
+    
+    return fitur_gabungan, "Success"
 
 
 def load_dataset(dataset_path):
